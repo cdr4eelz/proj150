@@ -22,3 +22,4 @@ vivado*.debug
 
 .DS_Store
 **/.DS_Store
+sim/icarus/out/
