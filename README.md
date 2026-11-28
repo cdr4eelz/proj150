@@ -211,6 +211,64 @@ Timing of the combined bitstream: setup slack **+0.550 ns**, hold **+0.015 ns**
 (10,104 LUTs, 7,443 registers). `make program` loads
 `build/arty/proj150_arty.bit` over the Arty's Digilent cable only.
 
+## MIG address map and DDR counters (`mig_rbc`)
+
+The Arty MIG was using BANK_ROW_COLUMN, so neighbouring framebuffer rows
+often opened a new row in the same DDR bank. This branch switches the MIG
+`.prj` to ROW_BANK_COLUMN. The adapter RTL does not depend on the map;
+`MemoryDDR` passes a matching `ADDR_MAP` into the counters so row-miss
+and bank-change events are decoded correctly.
+
+proj7 is vsync-locked, so both maps still report 60.3 FPS. The counters
+show the new map leaves much more of the frame free.
+
+### Reading the counters from GIOS
+
+GIOS `sw` takes the word first, then the address (`sw <word> <addr>`).
+`lw <addr>` prints `addr:value`.
+
+| Address | Register | Use |
+| --- | --- | --- |
+| 0x800000C0 | PERF_CTRL | Write bit 0: clear counters and unfreeze. Write bit 1: unfreeze only. Read bit 1 is set while frozen. |
+| 0x800000C4 | PERF_SEL | Write the index, then `lw 800000C8`. |
+| 0x800000C8 | PERF_DATA | Last latched value for that index. |
+
+Indices: 0 ID, 1 FRAME, 2 CYC, 3 IDLE, 4 STALL_CMD, 5 STALL_WDF,
+6 WR_CMD, 7 RD_CMD, 8 ROW_MISS, 9 BANK_CHG, 10 RW_TURN, 11 BUSY.
+The ID word is `0xA1500003` for ROW_BANK_COLUMN and `0xA1500002` for
+BANK_ROW_COLUMN. BUSY is CYC − IDLE, counted in the 81.25 MHz UI clock;
+CYC is 1,347,060 for a 60 Hz frame.
+
+Quitting proj7 with `q` writes `HALT_VAL` (0x80000084) and freezes the
+last frame's snapshot so GIOS can read it. After the dump, `sw 2 800000C0`
+unfreezes and `sw 1 800000C0` clears and unfreezes. Leave the sweeper on
+when you press `q` if you want that frame.
+
+### Sweeper on vs off, new map vs old (per frame)
+
+Means of three ~20 s sweeper-on runs, then one sweeper-off capture.
+FPS is the UART `FR` mean (min 60 in every run).
+
+| | New map, sweeper on | Old map, sweeper on | New map, off | Old map, off |
+| --- | ---: | ---: | ---: | ---: |
+| FPS | 60.3 | 60.3 | 60.3 | 60.3 |
+| Busy | 39.51% | 85.95% | 24.10% | 28.56% |
+| Idle cycles | 814,798 | 189,269 | 1,022,434 | 962,342 |
+| Stall (command) | 68,489 | 770,482 | 36,142 | 109,585 |
+| Stall (write data) | 0 | 0 | 0 | 0 |
+| Writes / reads | 232,846 / 120,219 | 235,494 / 120,198 | 130,687 / 120,220 | 132,195 / 120,182 |
+| Row misses (rate) | 1,827 (0.518%) | 109,727 (30.849%) | 1,033 (0.412%) | 13,630 (5.401%) |
+| Bank changes | 90,179 | 0 | 11,306 | 0 |
+| Read/write turnarounds | 9,944 | 42,046 | 3,045 | 5,115 |
+
+The traffic is essentially the same on both maps; the old one spent its
+time opening new rows in the same bank. Write-data stalls are zero, so
+the write path is not the limit.
+
+Timing of the counter bitstreams: ROW_BANK_COLUMN setup **+0.411 ns**,
+hold **+0.035 ns** (10,606 LUTs, 8,204 registers); BANK_ROW_COLUMN
+**+0.230 / +0.012 ns** (10,597 LUTs, 8,204 registers).
+
 ## Notes
 
 * Outputs under `build/` are ignored by git.
