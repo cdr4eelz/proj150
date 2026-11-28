@@ -1,10 +1,12 @@
-// LineEngine_check_tb: self-checking test of gpu/LineEngine.v (one pixel per ScanLineRunner
-// request). For every line it collects the pixels the engine sends and checks, independently
+// LineEngine_check_tb: self-checking test of gpu/LineEngine.v (same-row runs: one ScanLineRunner
+// request per run of consecutive pixels in a row; steep lines send 1-pixel runs). Each run is
+// expanded back into its pixels, then for every line the pixels the engine sent are checked, independently
 // of Bresenham tie-breaking details:
 //   - exactly max(|dx|,|dy|)+1 pixels, one per step along the major axis, covering it fully
 //   - every pixel within 1/2 pixel of the ideal line along the minor axis (so the endpoints
 //     are exact) and neighbors differ by at most 1 on the minor axis
-//   - SLR frame/edge/fill colors, col_start == col_finish
+//   - SLR frame/edge/fill colors (fill == edge: runs are drawn solid via ScanLineRunner SOLID_MASK),
+//     col_start <= col_finish
 // The SLR side applies random back-pressure. Lines: the original bench's set (some
 // reaching x=1023/y=767), octant/edge cases, and NLINES random lines. Prints PASS/FAIL.
 `timescale 1ns/1ps
@@ -36,7 +38,7 @@ module LineEngine_check_tb;
         .SLR_row(SLR_row), .SLR_col_start(SLR_col_start), .SLR_col_finish(SLR_col_finish));
 
     integer seed = 7, errors = 0, lines = 0, pixels = 0;
-    integer npix;
+    integer npix, nruns = 0, c;
     reg [9:0] px [0:2047];
     reg [9:0] py [0:2047];
     reg [31:0] exp_frame, exp_color;
@@ -45,10 +47,13 @@ module LineEngine_check_tb;
     // SLR sink: random ready, record each accepted pixel
     always @(posedge clk) begin
         if (SLR_valid && SLR_ready && collecting) begin
-            if (npix < 2048) begin px[npix] = SLR_col_start; py[npix] = SLR_row; end
-            npix = npix + 1;
-            if (SLR_col_finish !== SLR_col_start || SLR_frame !== exp_frame || SLR_color_edge !== exp_color ||
-                SLR_color_fill !== {exp_color[31:24], exp_color[23:16] >> 1, exp_color[15:8] >> 1, exp_color[7:0]}) begin
+            for (c = SLR_col_start; c <= SLR_col_finish; c = c + 1) begin
+                if (npix < 2048) begin px[npix] = c; py[npix] = SLR_row; end
+                npix = npix + 1;
+            end
+            nruns = nruns + 1;
+            if (SLR_col_finish < SLR_col_start || SLR_frame !== exp_frame || SLR_color_edge !== exp_color ||
+                SLR_color_fill !== exp_color) begin
                 errors = errors + 1;
                 if (errors < 20) $display("FAIL: SLR fields row=%0d cols=%0d..%0d frame=%h edge=%h fill=%h (want frame %h color %h)",
                     SLR_row, SLR_col_start, SLR_col_finish, SLR_frame, SLR_color_edge, SLR_color_fill, exp_frame, exp_color);
@@ -176,7 +181,7 @@ module LineEngine_check_tb;
 `ifdef FORCE_FAIL
         errors = errors + 1;
 `endif
-        $display("%0d lines, %0d pixels checked", lines, pixels);
+        $display("%0d lines, %0d pixels in %0d runs checked", lines, pixels, nruns);
         if (errors == 0) $display("PASS: LineEngine");
         else $display("FAIL: LineEngine, %0d errors", errors);
         $finish;

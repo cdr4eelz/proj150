@@ -55,7 +55,8 @@ module GpuRaster_tb;
     wire [ 30:0] caf_addr;
     wire [127:0] wdf_data;
     wire [ 15:0] wdf_mask;
-    ScanLineRunner #(.SCREEN_WIDTH(W), .SCREEN_HEIGHT(H), .LITTLEWORDIAN(LW), .SLR_COUNT(2)) slr (
+    // SLR 1 = LineEngine: its runs are solid in the edge colour (as GPU.v: SOLID_MASK = 1 << SLR_LE)
+    ScanLineRunner #(.SCREEN_WIDTH(W), .SCREEN_HEIGHT(H), .LITTLEWORDIAN(LW), .SLR_COUNT(2), .SOLID_MASK(32'd2)) slr (
         .clk(clk), .rst(rst),
         .caf_full(caf_full), .wdf_full(wdf_full), .caf_wren(caf_wren), .caf_addr(caf_addr),
         .wdf_wren(wdf_wren), .wdf_data(wdf_data), .wdf_mask(wdf_mask),
