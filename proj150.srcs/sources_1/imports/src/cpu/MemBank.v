@@ -36,7 +36,13 @@ module MemBank #(
     output          pf_vframe,  gp_vcode, gp_vframe,
     output [ 31:0]  pf_wframe,  gp_wcode, gp_wframe,
     input  [ 31:0]              gp_rcode,
-    input  [ 15:0]  pf_status,            gp_status
+    input  [ 15:0]  pf_status,            gp_status,
+
+    output [4:0]    perf_sel,
+    output          perf_req,
+    output          perf_clr,
+    output          perf_freeze,
+    input  [31:0]   perf_data
 );
 
 //TODO: Ideally generate "isRead/isWrite" signals WHILE generating _WriteMask
@@ -217,7 +223,8 @@ module MemBank #(
                                 .gp_rcode(gp_rcode),
         .pf_status(pf_status),                       .gp_status(gp_status),
         .pf_vframe(pf_vframe),  .gp_vcode(gp_vcode), .gp_vframe(gp_vframe),
-        .pf_wframe(pf_wframe),  .gp_wcode(gp_wcode), .gp_wframe(gp_wframe)
+        .pf_wframe(pf_wframe),  .gp_wcode(gp_wcode), .gp_wframe(gp_wframe),
+        .perf_sel(perf_sel), .perf_req(perf_req), .perf_clr(perf_clr), .perf_freeze(perf_freeze), .perf_data(perf_data)
     ) /* synthesis syn_noprune=1 */;
 
     UARTRVA #(.ClockFreq(CPU_FREQ)) uartrva

@@ -25,7 +25,13 @@ module MIPS150 #(
     output [ 31:0]  pf_wframe,    gp_wcode, gp_wframe,
     input  [ 31:0]                gp_rcode,
     input  [ 15:0]  pf_status,              gp_status,
-    input           irq_pf_frame, irq_gp_done
+    input           irq_pf_frame, irq_gp_done,
+
+    output [4:0]    perf_sel,
+    output          perf_req,
+    output          perf_clr,
+    output          perf_freeze,
+    input  [31:0]   perf_data
 );
 
     wire irq_UARX, irq_UATX;
@@ -108,7 +114,8 @@ end else begin:MEMS //"MIPS" & any others wanting MemBank
         .pf_vframe(pf_vframe),   .gp_vcode(gp_vcode), .gp_vframe(gp_vframe),
         .pf_wframe(pf_wframe),   .gp_wcode(gp_wcode), .gp_wframe(gp_wframe),
                                  .gp_rcode(gp_rcode),
-        .pf_status(pf_status),                        .gp_status(gp_status)
+        .pf_status(pf_status),                        .gp_status(gp_status),
+        .perf_sel(perf_sel), .perf_req(perf_req), .perf_clr(perf_clr), .perf_freeze(perf_freeze), .perf_data(perf_data)
     );
 
 end endgenerate
