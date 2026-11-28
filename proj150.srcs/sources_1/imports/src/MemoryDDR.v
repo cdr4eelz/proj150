@@ -16,7 +16,8 @@ module MemoryDDR #(
     parameter SCREEN_WIDTH=800, SCREEN_HEIGHT=600,
     parameter LITTLEWORDIAN=1, //Order of 32-bit words in each 256-bit DDR block (not byte order)
     parameter PF_TESTPAT=0,    //PixelFeeder COLT45_TESTPAT (0 = feed video from DDR3 frames)
-    parameter RD_CREDIT_EN=1   //MigUiAdapter read flow control (0 = old overflowing behavior, sim only)
+    parameter RD_CREDIT_EN=1,  //MigUiAdapter read flow control (0 = old overflowing behavior, sim only)
+    parameter ADDR_MAP="BANK_ROW_COLUMN" // must match mig_arty_a7_100.prj UserMemoryAddressMap
 ) (
 // Clocks & Resets:
     input  wire         clk_cpu,
@@ -75,7 +76,14 @@ module MemoryDDR #(
     output wire         irq_pf_frame, irq_gp_done,
 
     // Debug signals:
-    input  wire DBG_no_cache
+    input  wire DBG_no_cache,
+
+    input  wire         vga_vs,     // VGA_VS_O (clk_pix)
+    input  wire [4:0]   perf_sel,
+    input  wire         perf_req,
+    input  wire         perf_clr,
+    input  wire         perf_freeze,
+    output wire [31:0]  perf_data
 );
 
 
@@ -647,5 +655,16 @@ module MemoryDDR #(
         .rd_data_valid    (fifo_rdf_wr_en),         //DDR2 =>  FIFO: "valid"  BECOMES: .app_rd_data_valid
         .rd_data_fifo_out (fifo_rdf_din)            //DDR2 =>  FIFO: data     BECOMES: .app_rd_data
     ); */
+
+
+    // Per-frame MIG UI counters, readable from the CPU (MemMapIO 0x800000C0/C4/C8)
+    ddr_perf #(.ADDR_MAP(ADDR_MAP)) u_ddr_perf (
+        .clk_ui(clk_mig_ui), .rst_ui(rst_mig_ui), .vga_vs(vga_vs),
+        .app_en(app_en), .app_rdy(app_rdy),
+        .app_wdf_wren(app_wdf_wren), .app_wdf_rdy(app_wdf_rdy),
+        .app_cmd(app_cmd), .app_addr(app_addr),
+        .clk_cpu(clk_cpu), .rst_cpu(rst_cpu_bus),
+        .sel(perf_sel), .req(perf_req), .clr(perf_clr), .freeze(perf_freeze), .data(perf_data)
+    );
 
 endmodule

@@ -23,7 +23,14 @@ module MemMapIO #(
     output          pf_vframe,  gp_vcode,  gp_vframe,
     output [ 31:0]  pf_wframe,  gp_wcode,  gp_wframe,
     input  [ 31:0]              gp_rcode,
-    input  [ 15:0]  pf_status,             gp_status
+    input  [ 15:0]  pf_status,             gp_status,
+
+// DDR perf counters (clk_cpu side of ddr_perf)
+    output reg [4:0]  perf_sel,
+    output reg        perf_req,   // toggle on each PERF_SEL write
+    output reg        perf_clr,   // toggle on PERF_CTRL bit0 write
+    output reg        perf_freeze,// set by any HALT_VAL write (proj7 'q'), cleared by PERF_CTRL write bit0 or bit1
+    input  [31:0]     perf_data
 );
 
 //                  Table 2: I/O Memory Map
@@ -54,7 +61,13 @@ localparam [5:0]            //   DATA-ENCODING/DESC
 //h020    32'h80000080    Random 32-bits from PRNG      Read / write seed
     A_Random32      =6'h20, // A LFSR output with writeable seed
 //h021    32'h80000084    HALT value                    Read / write
-    A_HaltVal       =6'h21; // Store value for BIOS or emulator to see
+    A_HaltVal       =6'h21, // Store value for BIOS or emulator to see
+//h030    32'h800000C0    DDR perf control              Read / write
+    A_PerfCtrl      =6'h30, // W bit0: clear counters + unfreeze, bit1: unfreeze only. R: {30'b0, frozen, 1'b0}
+//h031    32'h800000C4    DDR perf select               Read / write
+    A_PerfSel       =6'h31, // [4:0] index (see ddr_perf.v)
+//h032    32'h800000C8    DDR perf data                 Read
+    A_PerfData      =6'h32; // latch[index]; GIOS: sw sel, then lw data
 //
 //TODO: Add "breadcrum" location which writes the PC and a custom value for
 //    : debugging purposes. THe writes would go into a FIFO and reads would
@@ -66,8 +79,9 @@ localparam [5:0]            //   DATA-ENCODING/DESC
                H_D0RxData  = 3,   H_CntCycle  = 4,   H_CntInst   = 5,
                H_ResetCnt  = 6,   H_PFFrame   = 7,   H_GPFrame   = 8,
                H_GPCode    = 9,   H_GPUStatus =10, //Custom vals follow:
-               H_Random32  =11,   H_HaltVal   =12;
-    localparam H__LAST = H_HaltVal;
+               H_Random32  =11,   H_HaltVal   =12,
+               H_PerfCtrl  =13,   H_PerfSel   =14,   H_PerfData  =15;
+    localparam H__LAST = H_PerfData;
 
     wire isWrite = (ena &&  |wea); // != 4'b0000
     wire isRead  = (ena && ~|wea); // == 4'b0000
@@ -89,6 +103,9 @@ localparam [5:0]            //   DATA-ENCODING/DESC
             // Custom MMIO locations follow:
             A_Random32  : HOT_ADDR = (1 << H_Random32);
             A_HaltVal   : HOT_ADDR = (1 << H_HaltVal);
+            A_PerfCtrl  : HOT_ADDR = (1 << H_PerfCtrl);
+            A_PerfSel   : HOT_ADDR = (1 << H_PerfSel);
+            A_PerfData  : HOT_ADDR = (1 << H_PerfData);
             default: HOT_ADDR = 0;
         endcase
     end
@@ -175,6 +192,9 @@ localparam [5:0]            //   DATA-ENCODING/DESC
             // Custom MMIO locations...
             A_Random32  : MUX_DOUTA = prng_out_r;
             A_HaltVal   : MUX_DOUTA = halt_val_r;
+            A_PerfCtrl  : MUX_DOUTA = {30'd0, perf_freeze, 1'b0};
+            A_PerfSel   : MUX_DOUTA = {27'd0, perf_sel};
+            A_PerfData  : MUX_DOUTA = perf_data;
             // "default" sets special val to mark read of unmapped address:
             default: MUX_DOUTA = (BADNESS) ? BAD_WORD : 32'dx;
         endcase
@@ -183,10 +203,20 @@ localparam [5:0]            //   DATA-ENCODING/DESC
         //NOTE:Avoiding unnecessary resets -- if (rst) DOUTA <= 0; else
         if (rst) begin
             halt_val_r <= 0; //TODO: Consider NOT resetting so it persists
+            perf_sel <= 5'd0; perf_req <= 1'b0; perf_clr <= 1'b0; perf_freeze <= 1'b0;
         end else begin
             if (isWrite && HOT_ADDR[H_HaltVal]) begin
                 // Really just a simple read/write register!
                 halt_val_r <= dina;
+                perf_freeze <= 1'b1;   // keep the last frame's DDR counters for GIOS to read
+            end
+            if (isWrite && HOT_ADDR[H_PerfSel]) begin
+                perf_sel <= dina[4:0];
+                perf_req <= ~perf_req;
+            end
+            if (isWrite && HOT_ADDR[H_PerfCtrl]) begin
+                if (dina[0]) perf_clr <= ~perf_clr;
+                if (dina[0] || dina[1]) perf_freeze <= 1'b0;
             end
         end
         //TODO: In future, move this into "else" of "rst" clause:

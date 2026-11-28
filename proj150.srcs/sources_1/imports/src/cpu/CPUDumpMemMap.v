@@ -101,7 +101,8 @@ module CPUDumpMemMap #(
                                 .gp_rcode(gp_rcode),
         .pf_status(pf_status),                       .gp_status(gp_status),
         .pf_vframe(pf_vframe),  .gp_vcode(gp_vcode), .gp_vframe(gp_vframe),
-        .pf_wframe(pf_wframe),  .gp_wcode(gp_wcode), .gp_wframe(gp_wframe)
+        .pf_wframe(pf_wframe),  .gp_wcode(gp_wcode), .gp_wframe(gp_wframe),
+        .perf_sel(), .perf_req(), .perf_clr(), .perf_freeze(), .perf_data(32'd0)
     ) /* synthesis syn_noprune=1 */;
 
     UARTRVA #(.ClockFreq(CPU_FREQ)) uartrva
