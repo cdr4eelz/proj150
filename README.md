@@ -177,6 +177,40 @@ proj7 app at about 60 fps.
 Queued next: a cleanup PR that removes the duplicate UART IOB register stage (Place 30-73) and fixes
 the `VGAFramer` vertical sync compare so the declared front/back porch of 1/23 lines is realized.
 
+## Adapter pipelining and line runs (`mig_pipeline`)
+
+Two independent changes, stacked on this branch. Neither was enough on its own;
+together they hold 60 FPS on the Arty's proj7 sweeper.
+
+**MigUiAdapter.** The old adapter walked every 32-byte write through
+IDLE → WLOAD → WDATA → WCMD → WLOAD → WDATA → WCMD → IDLE: about 7 UI clocks
+(81.25 MHz) with one command in flight. It now streams both 128-bit halves
+without an IDLE bubble, overlaps `app_wdf` with `app_en`, and skips a half
+whose mask is all FFFF (nothing to write). Commands still reach MIG in
+`mig_caf` order. In sim (`sim/icarus/run_perf.sh`), a write dropped from about
+8.9 UI clocks to 3.5 on a screen fill at 70% `app_rdy`.
+
+**LineEngine.** Same-row consecutive pixels go out as one ScanLineRunner run
+instead of one write per pixel. `ScanLineRunner` has a `SOLID_MASK` parameter,
+which `GPU.v` sets for the line port so each run is solid in the line colour.
+Steep lines still touch a new row every pixel and cannot merge.
+
+Pixel equivalence of the new line engine against the original is
+`sim/icarus/run_line_equiv.sh`.
+
+### proj7 sweeper on the Arty (UART `FR`, 115200 baud)
+
+| Build | Sweeper on, mean FPS | Notes |
+| --- | --- | --- |
+| Line runs only (`line_algorithm`) | ~35 | Flat 30 most of the time (80–87% of seconds at 45 or below) |
+| Adapter only (`mig_pipeline` before the line merge) | 48.9 | Holds 60 for ~5 s, then 30 for 3–4 s near the right edge |
+| Adapter + line runs (this branch) | **60.3, never below 60** | Two 45 s windows covering a full left-to-right sweep |
+| Any of the above, sweeper off | 60.3 | |
+
+Timing of the combined bitstream: setup slack **+0.550 ns**, hold **+0.015 ns**
+(10,104 LUTs, 7,443 registers). `make program` loads
+`build/arty/proj150_arty.bit` over the Arty's Digilent cable only.
+
 ## Notes
 
 * Outputs under `build/` are ignored by git.
