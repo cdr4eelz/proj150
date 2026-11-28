@@ -157,6 +157,7 @@ module tb_memddr;
     endtask
 
 `include "tb_gpu_phase.vh"
+`include "gp_perf.vh"
 
     // ---------------- monitors
     integer rdf_ovf = 0, pix_ovf = 0, video_faults = 0;
@@ -224,7 +225,7 @@ module tb_memddr;
         // PixelFeeder streams frame 1. The display must not starve (no video_fault).
         for (i = 0; i < wstream; i = i + 1) dsw(32'h1000_0000 + 4*(i % 16384), 32'h5700_0000 + i, 4'b1111);
         if (wstream) $display("[%0t] P4 done: %0d streamed stores, video_fault=%0d", $time, wstream, pf_status[15]);
-        if (gp_en) gp_phase;
+        if (gp_en == 2) gp_perf; else if (gp_en) gp_phase;
         repeat (2000) @(posedge clk_cpu);
         $display("SUMMARY: checks=%0d mismatches=%0d stall_timeouts=%0d stub_protocol_errors=%0d", checks, errors, timeouts, dut.u_mig_arty_a7_100.protocol_errors);
         $display("SUMMARY: mig_rdf_overflows=%0d adapter_overflow_flag=%0d pixel_fifo_overflows=%0d pf_reads=%0d video_fault=%0d pf_status=%04h",
