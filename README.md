@@ -177,6 +177,56 @@ proj7 app at about 60 fps.
 Queued next: a cleanup PR that removes the duplicate UART IOB register stage (Place 30-73) and fixes
 the `VGAFramer` vertical sync compare so the declared front/back porch of 1/23 lines is realized.
 
+## Adapter-only vs address map vs line runs (`adapter_rbc_counters`)
+
+This branch is the pipelined MigUiAdapter (`cf7942b`) plus ROW_BANK_COLUMN
+and the `ddr_perf` counters. It does not include the LineEngine run merge.
+The same counters were also measured on the original map (`adapter_counters`)
+and on the adapter-plus-line builds (`mig_brc` / `mig_rbc`).
+
+GIOS `sw` takes the word first, then the address. Quitting proj7 with `q`
+freezes the last frame; then `sw <index> 800000C4` and `lw 800000C8`.
+`sw 2 800000C0` unfreezes; `sw 1 800000C0` clears and unfreezes. Indices:
+0 ID, 1 FRAME, 2 CYC, 3 IDLE, 4 STALL_CMD, 5 STALL_WDF, 6 WR_CMD, 7 RD_CMD,
+8 ROW_MISS, 9 BANK_CHG, 10 RW_TURN, 11 BUSY.
+
+### Sweeper on, four builds (per frame)
+
+Means of three ~20 s runs. FPS is the UART `FR` mean.
+
+| | Adapter only, old map | Adapter only, new map | Adapter + line, old map | Adapter + line, new map |
+| --- | ---: | ---: | ---: | ---: |
+| FPS mean / min / % ≤45 | **49.4 / 30 / 38.1%** | **60.3 / 60 / 0%** | 60.3 / 60 / 0% | 60.3 / 60 / 0% |
+| Busy | 83.30% | 53.32% | 85.95% | 39.51% |
+| Idle cycles | 224,966 | 628,828 | 189,269 | 814,798 |
+| Stall (command) | 743,551 | 79,560 | 770,482 | 68,489 |
+| Stall (write data) | 0 | 0 | 0 | 0 |
+| Writes / reads | 221,582 / 120,207 | 315,945 / 120,207 | 235,494 / 120,198 | 232,846 / 120,219 |
+| Row misses (rate) | 107,108 (31.34%) | 2,977 (0.68%) | 109,727 (30.85%) | 1,827 (0.52%) |
+| Bank changes | 0 | 97,056 | 0 | 90,179 |
+| Read/write turnarounds | 41,352 | 17,356 | 42,046 | 9,944 |
+
+The last two columns are from `mig_brc` and `mig_rbc`. The new map by itself
+takes the pipelined adapter to a solid 60 FPS. On the old map, the GPU
+finishes only about 222k writes in the vsync window and drops to 30 FPS.
+The line engine cuts sweeper-related writes from about 186k to 102k per
+frame, which is what lets the old map barely hold 60 at 86% busy.
+
+### Sweeper off (per frame)
+
+One capture each. FPS is 60.3, min 60, on all four.
+
+| | Adapter only, old map | Adapter only, new map | Adapter + line, old map | Adapter + line, new map |
+| --- | ---: | ---: | ---: | ---: |
+| Busy | 28.55% | 24.08% | 28.56% | 24.10% |
+| Idle cycles | 962,484 | 1,022,624 | 962,342 | 1,022,434 |
+| Stall (command) | 109,342 | 35,857 | 109,585 | 36,142 |
+| Stall (write data) | 0 | 0 | 0 | 0 |
+| Writes / reads | 132,126 / 120,190 | 130,679 / 120,192 | 132,195 / 120,182 | 130,687 / 120,220 |
+| Row misses (rate) | 13,606 (5.39%) | 1,054 (0.42%) | 13,630 (5.40%) | 1,033 (0.41%) |
+| Bank changes | 0 | 11,277 | 0 | 11,306 |
+| Read/write turnarounds | 5,145 | 3,009 | 5,115 | 3,045 |
+
 ## Notes
 
 * Outputs under `build/` are ignored by git.
