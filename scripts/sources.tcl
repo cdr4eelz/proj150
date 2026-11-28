@@ -12,6 +12,7 @@ set ::RTL_FILES {
     imports/src/base_mem/Cache.v
     imports/src/base_mem/DDRStage.v
     imports/src/base_mem/MigUiAdapter.v
+    imports/src/base_mem/ddr_perf.v
     imports/src/base_mem/RequestController.v
     imports/src/base_util/ButtonClean.v
     imports/src/base_util/ButtonParse.v

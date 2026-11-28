@@ -183,6 +183,9 @@ end:DUMPUART else begin:MIPS150
     wire [31:0]             gp_rcode;
     wire [15:0] pf_status,              gp_status;
     wire        irq_pf_frame,   irq_gp_done;
+    wire [4:0]  perf_sel;
+    wire        perf_req, perf_clr, perf_freeze;
+    wire [31:0] perf_data;
 
     MemoryDDR #(
         .SCREEN_WIDTH(SCREEN_WIDTH), .SCREEN_HEIGHT(SCREEN_HEIGHT)
@@ -242,7 +245,9 @@ end:DUMPUART else begin:MIPS150
         .pf_status  (pf_status),                            .gp_status(gp_status),  //output[15:0]
         .irq_pf_frame(irq_pf_frame), .irq_gp_done(irq_gp_done),                     //output
     // Debug signals:
-        .DBG_no_cache(switches[0])
+        .DBG_no_cache(switches[0]),
+        .vga_vs(VGA_VS_O),
+        .perf_sel(perf_sel), .perf_req(perf_req), .perf_clr(perf_clr), .perf_freeze(perf_freeze), .perf_data(perf_data)
     );
 
     //assign video_ready = 1'b0;
@@ -269,7 +274,8 @@ end:DUMPUART else begin:MIPS150
         .pf_wframe  (pf_wframe),    .gp_wcode(gp_wcode),    .gp_wframe(gp_wframe),
                                     .gp_rcode(gp_rcode),
         .pf_status  (pf_status),                            .gp_status(gp_status),
-        .irq_pf_frame(irq_pf_frame),    .irq_gp_done(irq_gp_done)
+        .irq_pf_frame(irq_pf_frame),    .irq_gp_done(irq_gp_done),
+        .perf_sel(perf_sel), .perf_req(perf_req), .perf_clr(perf_clr), .perf_freeze(perf_freeze), .perf_data(perf_data)
     );
 
     assign stall_top = stall_dip || stall_icache || stall_dcache; //stall_cache
