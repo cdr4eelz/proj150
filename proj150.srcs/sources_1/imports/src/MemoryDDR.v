@@ -17,7 +17,7 @@ module MemoryDDR #(
     parameter LITTLEWORDIAN=1, //Order of 32-bit words in each 256-bit DDR block (not byte order)
     parameter PF_TESTPAT=0,    //PixelFeeder COLT45_TESTPAT (0 = feed video from DDR3 frames)
     parameter RD_CREDIT_EN=1,  //MigUiAdapter read flow control (0 = old overflowing behavior, sim only)
-    parameter ADDR_MAP="BANK_ROW_COLUMN" // must match mig_arty_a7_100.prj UserMemoryAddressMap
+    parameter ADDR_MAP="ROW_BANK_COLUMN" // must match mig_arty_a7_100.prj UserMemoryAddressMap
 ) (
 // Clocks & Resets:
     input  wire         clk_cpu,
